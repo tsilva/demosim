@@ -1,0 +1,35 @@
+name: Run repository checks
+description: Run the repository-specific CI commands.
+runs:
+  using: composite
+  steps:
+  - name: npm audit --audit-level=low
+    shell: bash -e {0}
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    run: npm audit --audit-level=low
+  - name: npm test
+    shell: bash -e {0}
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    run: npm test
+  - name: npm run data:validate
+    shell: bash -e {0}
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    run: npm run data:validate
+  - name: npm run typecheck
+    shell: bash -e {0}
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    run: npm run typecheck
+  - name: npm run build
+    shell: bash -e {0}
+    env:
+      CI: 'true'
+      NEXT_TELEMETRY_DISABLED: '1'
+    run: npm run build
