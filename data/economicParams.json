@@ -1,11 +1,11 @@
 {
-  "source": "Latest official Portugal and EU statistical releases available in July 2026",
+  "source": "Portugal and EU statistical releases, including revised 2025 GDP from December 2026",
   "reference": {
     "socialSecurity": "Conselho das Finanças Públicas report 04/2026, 2025 budget execution",
     "employment": "Eurostat EU-LFS datasets lfsa_ergan and lfsa_egan2, 2025",
     "healthcare": "Eurostat SHA dataset hlth_sha11_hf, 2025 provisional",
     "pensions": "Conselho das Finanças Públicas report 04/2026",
-    "gdp": "Eurostat dataset nama_10_gdp, 2025 provisional",
+    "gdp": "Eurostat nama_10_gdp, PT, B1GQ, CP_MEUR, 2025 provisional, 18 December 2026",
     "longTermProjection": "European Commission 2024 Ageing Report and 2026 Portugal country report"
   },
   "socialSecurity": {
@@ -103,7 +103,7 @@
       ]
     },
     "publicSpendingShareOfGdpKeyframes": [
-      {"year": 2025, "value": 6.510424137472388},
+      {"year": 2025, "value": 6.472683123191877},
       {"year": 2030, "value": 6.2},
       {"year": 2040, "value": 6.7},
       {"year": 2050, "value": 7.1},
@@ -113,7 +113,7 @@
   },
   "publicPensions": {
     "spendingShareOfGdpKeyframes": [
-      {"year": 2025, "value": 12.25396870933165},
+      {"year": 2025, "value": 12.1829322916903},
       {"year": 2030, "value": 13.5},
       {"year": 2040, "value": 14.7},
       {"year": 2045, "value": 15.1},
@@ -130,8 +130,14 @@
     "description": "Displayed monetary values are constant 2025 euros"
   },
   "productivity": {
-    "gdp2025": 306749600000,
+    "gdp2025": 308538200000,
     "gdpStatus": "Provisional",
+    "portugalRealOutputPerWorker": {
+      "index2005": 92.519,
+      "index2025": 105.990,
+      "note": "Eurostat RLPR_PER, 2015 = 100. December 2026 release, 2025 provisional.",
+      "source": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nama_10_lp_ulc?geo=PT&na_item=RLPR_PER&unit=I15&sinceTimePeriod=2005&lang=en"
+    },
     "annualRealGrowthRateKeyframes": [
       {"year": 2026, "value": 0.015},
       {"year": 2030, "value": 0.015},

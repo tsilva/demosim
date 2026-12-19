@@ -1,51 +1,32 @@
-import React, { useState } from 'react';
+import { useId, useState } from 'react';
 import { HelpCircle } from 'lucide-react';
 
-interface Props {
-  content: string;
-  position?: 'top' | 'bottom' | 'left' | 'right';
-}
+export default function InfoTooltip({ content }: { content: string }) {
+  const id = useId();
+  const [offset, setOffset] = useState<number | null>(null);
 
-const InfoTooltip: React.FC<Props> = ({ content, position = 'top' }) => {
-  const [isVisible, setIsVisible] = useState(false);
-
-  const positionClasses = {
-    top: 'bottom-full left-1/2 -translate-x-1/2 mb-2',
-    bottom: 'top-full left-1/2 -translate-x-1/2 mt-2',
-    left: 'right-full top-1/2 -translate-y-1/2 mr-2',
-    right: 'left-full top-1/2 -translate-y-1/2 ml-2',
-  };
-
-  const arrowClasses = {
-    top: 'top-full left-1/2 -translate-x-1/2 border-t-slate-700 border-x-transparent border-b-transparent',
-    bottom: 'bottom-full left-1/2 -translate-x-1/2 border-b-slate-700 border-x-transparent border-t-transparent',
-    left: 'left-full top-1/2 -translate-y-1/2 border-l-slate-700 border-y-transparent border-r-transparent',
-    right: 'right-full top-1/2 -translate-y-1/2 border-r-slate-700 border-y-transparent border-l-transparent',
-  };
+  function show(element: HTMLElement) {
+    const { left, width } = element.getBoundingClientRect();
+    const center = left + width / 2;
+    const margin = Math.min(144, window.innerWidth / 2);
+    setOffset(Math.max(margin, Math.min(window.innerWidth - margin, center)) - center);
+  }
 
   return (
-    <span
-      className="relative inline-flex items-center ml-1"
-      onMouseEnter={() => setIsVisible(true)}
-      onMouseLeave={() => setIsVisible(false)}
-      onTouchStart={() => setIsVisible(!isVisible)}
-    >
-      <HelpCircle
-        size={12}
-        className="text-slate-400 hover:text-slate-300 cursor-help transition-colors"
-      />
-      {isVisible && (
-        <div
-          className={`absolute z-50 ${positionClasses[position]} w-52 max-w-[calc(100vw-2rem)] rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs text-slate-200 shadow-xl normal-case sm:w-48`}
-        >
-          {content}
-          <div
-            className={`absolute ${arrowClasses[position]} border-4`}
-          />
-        </div>
-      )}
+    <span className="relative ml-1 inline-flex items-center align-middle"
+      onPointerEnter={event => show(event.currentTarget)} onPointerLeave={() => setOffset(null)}>
+      <button type="button" aria-label="More information" aria-describedby={id}
+        onFocus={event => show(event.currentTarget)} onBlur={() => setOffset(null)}
+        onClick={event => show(event.currentTarget)}
+        onKeyDown={event => { if (event.key === 'Escape') setOffset(null); }}
+        className="cursor-help p-1 text-slate-600 hover:text-blue-700">
+        <HelpCircle size={15} />
+      </button>
+      <span role="tooltip" id={id} hidden={offset === null}
+        className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-1 w-64 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-xl bg-white px-4 py-3 text-left text-sm font-normal tracking-normal text-slate-900 normal-case shadow-xl"
+        style={{ marginLeft: offset ?? 0 }}>
+        {content}
+      </span>
     </span>
   );
-};
-
-export default InfoTooltip;
+}

@@ -4,6 +4,8 @@ import { withSentryConfig } from "@sentry/nextjs/config";
 const handoffSourceMaps = process.env.SENTRY_MAP_HANDOFF === "true";
 
 const nextConfig: NextConfig = {
+  // Keep the floating development badge off the mobile playback controls.
+  devIndicators: false,
   productionBrowserSourceMaps: handoffSourceMaps,
 };
 

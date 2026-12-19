@@ -6,6 +6,10 @@ export interface AgeGroup {
 }
 
 export interface EconomicMetrics {
+  realGdpPerCapita: number; // Annual output per resident in 2025 EUR
+  noGrowthGdpPerCapita: number; // Same employment, fixed 2025 output per worker
+  productivityFactor: number; // Cumulative real output per worker relative to 2025
+  fixedAgeMixGdpPerCapita: number; // Projected employment rates applied to the opening age mix
   // Employment
   actualWorkforce: number;           // People actually employed
   laborUtilizationRate: number;      // Total workers (incl. post-retirement) / working-age pop
@@ -28,6 +32,8 @@ export interface EconomicMetrics {
 
 export interface YearData {
   year: number;
+  // Calendar-year flows that led to this 1 January stock.
+  changeSincePreviousYear?: { births: number; deaths: number; netMigration: number };
   population: AgeGroup[];
   totalPopulation: number;
   workingAgePop: number;
@@ -35,7 +41,11 @@ export interface YearData {
   childPop: number;
   oldAgeDependencyRatio: number; // Standard definition: age 65+ / age 15-64 * 100
   medianAge: number;
+  // Minimum constant rate to maintain the opening benchmark in every future
+  // year up to this one. Null at the opening or if the target is impossible.
+  minimumProductivityGrowthRate: number | null;
   assumptions: {
+    productivityGrowthRate: number;
     fertilityRate: number;
     netMigration: number;
     retirementAge: number;
@@ -47,6 +57,10 @@ export interface YearData {
 export type ScenarioType = 'low' | 'medium' | 'high' | 'custom';
 
 export const START_YEAR = 2026;
+export const END_YEAR = 2100;
+export const MAX_PRODUCTIVITY_GROWTH = 0.03;
+export type ProductivityPath = 'historical' | 'ec' | number;
+export type ProductivityChoice = ProductivityPath | 'break-even';
 export const DEFAULT_SCENARIO = 'medium';
 
 // Mortality improvement rates by sex (annual rate of decrease in age-specific mortality)
@@ -64,11 +78,12 @@ export interface SimulationParams {
   migrationConvergenceYear?: number; // Year when migration reaches the long-run annual level
   mortalityImprovement: MortalityImprovementRate; // Configurable mortality improvement rates
   // Economic parameters
+  productivityGrowthRate?: ProductivityPath; // Fixed annual fraction or named path, defaults to Portugal's 2005–25 pace
   workforceEntryAgeShift: number; // Years to shift workforce entry (0=current, +2=2 years later due to more education)
   employmentRateAdjustment: number; // Proportional change (0=baseline, +0.05=5% lower employment)
-  // Presets follow annual EUROPOP2025 assumptions. Manual edits remove this
-  // profile and use the constant/custom controls above.
-  projectionProfile?: import('./data/projectionAssumptions').ProjectionProfile;
+  // Manual edits override just the selected component of the annual path.
+  projectionProfile?: Partial<import('./data/projectionAssumptions').ProjectionProfile>;
+  useIneUpdates?: boolean;
 }
 
 // Scenario definition for presets
@@ -79,12 +94,14 @@ export interface ScenarioDefinition {
 }
 
 const PORTUGAL_RETIREMENT_AGE_2026 = 66 + 9 / 12;
-// 2026 and 2027 are enacted values. Later keyframes are the current-policy
-// projection in Portugal's EC 2024 Ageing Report country fiche.
+// Enacted through 2027. Hold the provisional 2028 estimate through 2030,
+// then interpolate to the EC 2024 Ageing Report country fiche's 2040 anchor.
+// https://www.rtp.pt/noticias/economia/idade-da-reforma-deve-subir-para-67-anos-em-2028_n1782033
 export const PORTUGAL_STATUTORY_RETIREMENT_AGE_PATH = [
   { year: 2026, value: PORTUGAL_RETIREMENT_AGE_2026 },
   { year: 2027, value: 66 + 11 / 12 },
-  { year: 2030, value: 66 + 11 / 12 },
+  { year: 2028, value: 67 },
+  { year: 2030, value: 67 },
   { year: 2040, value: 67 + 6 / 12 },
   { year: 2050, value: 68 + 1 / 12 },
   { year: 2060, value: 68 + 7 / 12 },
@@ -92,13 +109,14 @@ export const PORTUGAL_STATUTORY_RETIREMENT_AGE_PATH = [
   { year: 2100, value: 69 + 2 / 12 },
 ];
 
-// Demographic paths use the official EUROPOP2025 baseline and sensitivity
-// assumptions. Economic controls remain transparent model assumptions.
+// Presets start from EUROPOP2025. The optional update applies recent INE
+// observations and DemoSim's age-based migration adjustment to all three.
 export const SCENARIO_PRESETS: Record<Exclude<ScenarioType, 'custom'>, ScenarioDefinition> = {
   low: {
     name: 'Low',
-    description: 'EUROPOP2025 lower fertility and migration paths; baseline mortality; 3% lower employment rates',
+    description: 'Lower fertility and migration, later workforce entry and 3% lower employment rates.',
     params: {
+      useIneUpdates: true,
       retirementAge: PORTUGAL_RETIREMENT_AGE_2026,
       retirementAgePath: PORTUGAL_STATUTORY_RETIREMENT_AGE_PATH,
       fertilityRate: 1.46506,
@@ -116,9 +134,10 @@ export const SCENARIO_PRESETS: Record<Exclude<ScenarioType, 'custom'>, ScenarioD
     }
   },
   medium: {
-    name: 'Medium',
-    description: 'EUROPOP2025 baseline fertility, mortality, and migration paths',
+    name: 'Central',
+    description: 'Central demographic assumptions with current employment patterns. No scenario has an assigned probability.',
     params: {
+      useIneUpdates: true,
       retirementAge: PORTUGAL_RETIREMENT_AGE_2026,
       retirementAgePath: PORTUGAL_STATUTORY_RETIREMENT_AGE_PATH,
       fertilityRate: 1.46506,
@@ -137,8 +156,9 @@ export const SCENARIO_PRESETS: Record<Exclude<ScenarioType, 'custom'>, ScenarioD
   },
   high: {
     name: 'High',
-    description: 'EUROPOP2025 higher migration and lower mortality paths; baseline fertility; 2% higher employment rates',
+    description: 'Higher migration, lower mortality, earlier workforce entry and 2% higher employment rates.',
     params: {
+      useIneUpdates: true,
       retirementAge: PORTUGAL_RETIREMENT_AGE_2026,
       retirementAgePath: PORTUGAL_STATUTORY_RETIREMENT_AGE_PATH,
       fertilityRate: 1.46506,

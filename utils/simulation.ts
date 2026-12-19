@@ -1,30 +1,42 @@
 import {
-  AgeGroup,
-  YearData,
-  SimulationParams,
-  EconomicMetrics,
+  type AgeGroup,
+  type YearData,
+  type SimulationParams,
+  type EconomicMetrics,
+  START_YEAR as BASE_YEAR,
+  END_YEAR,
+  SCENARIO_PRESETS,
+  MAX_PRODUCTIVITY_GROWTH,
   PORTUGAL_STATUTORY_RETIREMENT_AGE_PATH,
-} from '../types';
+} from '../types.ts';
 
 // Import real demographic data
-import { populationData } from '../data/population2026';
-import { fertilityData } from '../data/fertilityRates';
-import { migrationData } from '../data/migrationProfile';
+import { populationData } from '../data/population2026.ts';
+import { fertilityData } from '../data/fertilityRates.ts';
+import { migrationData } from '../data/migrationProfile.ts';
 import {
   getEuropopFertilityExposureCalibration,
   getEuropopFertilityRates,
   getEuropopMigrationAmounts,
   getEuropopNetMigration,
   getEuropopNewbornCoefficients,
+  getEuropopTotalFertilityRate,
   getEuropopReferencePopulation,
   getEuropopSurvivalFactors,
-} from '../data/projectionAssumptions';
-import economicParams from '../data/economicParams.json';
+} from '../data/projectionAssumptions.ts';
+import {
+  ESTIMATED_BIRTHS_2026,
+  ESTIMATED_DEATHS_2026,
+  FERTILITY_ANCHOR_YEAR,
+  MIGRATION_ANCHOR_YEAR,
+  MIGRATION_TREND_CAP,
+  NET_MIGRATION_2024,
+  NET_MIGRATION_2025,
+} from '../data/ineUpdates.ts';
+import economicParams from '../data/economicParams.json' with { type: 'json' };
 
 const MAX_AGE = 100;
-const BASE_YEAR = 2026;
 const ENTRY_SHIFT_MAX_AGE = 29;
-const MIGRATION_ROUNDING_SOURCE_AGE = 29;
 const BASE_RETIREMENT_AGE = economicParams.socialSecurity.retirementAge2026.years +
                             economicParams.socialSecurity.retirementAge2026.months / 12;
 type Sex = 'male' | 'female';
@@ -66,11 +78,6 @@ const getAgeAdjustedMortalityImprovement = (age: number, baseRate: number): numb
   return Math.max(-0.05, Math.min(0.05, adjustedRate));
 };
 
-const expandInitialPopulation = (): AgeGroup[] => generateInitialData();
-
-const collapseOpenAgePopulation = (population: AgeGroup[]): AgeGroup[] =>
-  population.map((group) => ({ ...group }));
-
 /**
  * Parse age group string like "20-24" or "80+" into [min, max]
  */
@@ -106,70 +113,71 @@ const MIGRATION_WEIGHTS = {
   female: buildMigrationWeights(migrationData.ageProfile.female),
 };
 
-const buildProfileAgeMigrationAmounts = (
-  totalMigration: number,
-  weights: number[]
-): number[] => {
-  const migrationByProfileAge = Array(MAX_AGE + 1).fill(0);
-  let migrationCarry = 0;
+type MigrationAmounts = Record<Sex, readonly number[]>;
 
-  for (let age = 0; age <= MAX_AGE; age++) {
-    const exactMigration = totalMigration * (weights[age] || 0) + migrationCarry;
-    const migration = Math.trunc(exactMigration);
-    migrationByProfileAge[age] = migration;
-    migrationCarry = exactMigration - migration;
-  }
-
-  migrationByProfileAge[MAX_AGE] += Math.round(migrationCarry);
-
-  return migrationByProfileAge;
-};
-
-const buildTransitionMigrationAmounts = (
-  annualNetMigration: number
-) => {
-  const totalMaleMigration = annualNetMigration * migrationData.sexRatio.ratio;
-  const totalFemaleMigration = annualNetMigration * (1 - migrationData.sexRatio.ratio);
-  const maleByProfileAge = buildProfileAgeMigrationAmounts(totalMaleMigration, MIGRATION_WEIGHTS.male);
-  const femaleByProfileAge = buildProfileAgeMigrationAmounts(totalFemaleMigration, MIGRATION_WEIGHTS.female);
-  const maleByTargetAge = Array(MAX_AGE + 1).fill(0);
-  const femaleByTargetAge = Array(MAX_AGE + 1).fill(0);
-
-  if (migrationData.ageBasis === 'endOfTransition') {
-    for (let age = 0; age <= MAX_AGE; age++) {
-      maleByTargetAge[age] = maleByProfileAge[age] || 0;
-      femaleByTargetAge[age] = femaleByProfileAge[age] || 0;
-    }
-  } else {
-    for (let sourceAge = 0; sourceAge < MAX_AGE; sourceAge++) {
-      maleByTargetAge[sourceAge + 1] = maleByProfileAge[sourceAge] || 0;
-      femaleByTargetAge[sourceAge + 1] = femaleByProfileAge[sourceAge] || 0;
-    }
-  }
-
-  const allocatedMigration =
-    maleByTargetAge.reduce((sum, migration) => sum + migration, 0) +
-    femaleByTargetAge.reduce((sum, migration) => sum + migration, 0);
-  const migrationRoundingRemainder = Math.round(annualNetMigration) - allocatedMigration;
-  if (migrationRoundingRemainder !== 0) {
-    femaleByTargetAge[MIGRATION_ROUNDING_SOURCE_AGE] += migrationRoundingRemainder;
-  }
-
-  return {
-    maleByTargetAge,
-    femaleByTargetAge,
+// Round cumulative shares across both sexes so individual rounding errors
+// cannot change the national total.
+const apportion = (total: number, weightSum: number) => {
+  let cumulative = 0;
+  let allocated = 0;
+  return (weight: number) => {
+    cumulative += weight;
+    const previous = allocated;
+    allocated = Math.round(cumulative * total / weightSum);
+    return allocated - previous;
   };
 };
+
+// Keep the signed flows and distribute only the change in the national total.
+// Opposing flows can have a net of zero even when both are substantial.
+export const allocateMigration = (total: number, published?: MigrationAmounts): MigrationAmounts => {
+  if (!Number.isSafeInteger(total)) throw new Error('Net migration must be a whole number.');
+  const flows = published ? [...published.male, ...published.female] : [];
+  const difference = total - flows.reduce((sum, value) => sum + value, 0);
+  if (published && difference === 0) return published;
+  const magnitude = flows.reduce((sum, value) => sum + Math.abs(value), 0);
+  const adjustment = apportion(difference, magnitude || 1);
+  const amounts = (sex: Sex) => {
+    if (published && magnitude > 0) {
+      return published[sex].map(flow => flow + adjustment(Math.abs(flow)));
+    }
+    // An entirely empty table has no age pattern. Use the custom shares.
+    const share = sex === 'male' ? migrationData.sexRatio.ratio : 1 - migrationData.sexRatio.ratio;
+    return MIGRATION_WEIGHTS[sex].map(weight => adjustment(weight * share));
+  };
+  return { male: amounts('male'), female: amounts('female') };
+};
+
+// Exposure at completed age x is approximated by the mean of cohorts x-1
+// and x on 1 January. The published calibration accounts for timing.
+const estimateBirths = (population: AgeGroup[], rates: readonly number[], calibration: number) =>
+  rates.reduce((sum, rate, age) => rate === 0 ? sum : sum +
+    rate * (population[age - 1].female + population[age].female) / 2, 0) * calibration;
+
+const openingFertilityRates = getEuropopFertilityRates(BASE_YEAR, 'baseline');
+const openingBirths = estimateBirths(
+  INITIAL_POPULATION, openingFertilityRates,
+  getEuropopFertilityExposureCalibration(BASE_YEAR, 'baseline')
+);
+const openingTfr = getEuropopTotalFertilityRate(BASE_YEAR, 'baseline') *
+  ESTIMATED_BIRTHS_2026 / openingBirths;
 
 const getAnnualFertilityRates = (
   year: number,
   params: SimulationParams
-): number[] => {
-  if (params.projectionProfile) {
-    return [...getEuropopFertilityRates(
-      year,
-      params.projectionProfile.fertility
-    )];
+): readonly number[] => {
+  const projection = params.projectionProfile?.fertility;
+  if (projection) {
+    const rates = getEuropopFertilityRates(year, projection);
+    if (!params.useIneUpdates || year >= FERTILITY_ANCHOR_YEAR) return rates;
+
+    // Hold each year's age pattern and interpolate from the updated TFR to
+    // the published mid-term TFR of the selected variant.
+    const target = getEuropopTotalFertilityRate(FERTILITY_ANCHOR_YEAR, projection);
+    const progress = (year - BASE_YEAR) / (FERTILITY_ANCHOR_YEAR - BASE_YEAR);
+    const scale = (openingTfr + (target - openingTfr) * progress) /
+      getEuropopTotalFertilityRate(year, projection);
+    return rates.map(rate => rate * scale);
   }
 
   const rates = Array(MAX_AGE + 1).fill(0);
@@ -192,7 +200,7 @@ const getAnnualSurvivalFactors = (
   sex: Sex,
   params: SimulationParams
 ): number[] => {
-  if (params.projectionProfile) {
+  if (params.projectionProfile?.mortality) {
     return [...getEuropopSurvivalFactors(
       year,
       params.projectionProfile.mortality,
@@ -223,7 +231,7 @@ const getAnnualNewbornCoefficients = (
   year: number,
   params: SimulationParams
 ): readonly [number, number] => {
-  if (params.projectionProfile) {
+  if (params.projectionProfile?.mortality) {
     return getEuropopNewbornCoefficients(
       year,
       params.projectionProfile.mortality
@@ -293,12 +301,9 @@ const interpolateKeyframes = (
   return lower.value + (upper.value - lower.value) * progress;
 };
 
-const getAnnualRetirementAge = (
-  year: number,
-  params: SimulationParams
-): number => params.retirementAgePath
-  ? interpolateKeyframes(params.retirementAgePath, year)
-  : params.retirementAge;
+// The statutory age and the simulator's controls use whole months.
+const retirementAgeInYears = (path: readonly NumericKeyframe[], year: number) =>
+  Math.round(interpolateKeyframes(path, year) * 12) / 12;
 
 const buildAgeWeightCurve = (
   keyframes: readonly AgeWeightKeyframe[]
@@ -398,16 +403,72 @@ const buildEmploymentRates = (
   });
 };
 
+// After a swing exceeding five typical annual changes, start the five
+// steps back to the published path immediately. Otherwise wait five years.
+export const migrationAdjustment = (
+  year: number,
+  baseline: number,
+  previous = NET_MIGRATION_2024,
+  latest = NET_MIGRATION_2025,
+  cap = MIGRATION_TREND_CAP
+) => {
+  const change = latest - previous;
+  const local = latest + Math.max(-cap, Math.min(cap, change / 2));
+  const steps = 5;
+  const anchor = Math.abs(change) > steps * cap
+    ? MIGRATION_ANCHOR_YEAR - steps
+    : MIGRATION_ANCHOR_YEAR;
+  const weight = Math.max(0, Math.min(1, (anchor - year) / steps));
+  return weight * (local - baseline);
+};
+
+// Approximate how many more residents will turn 65 than 20 each year
+// over the next five years. This is an age-structure signal, independent
+// of the retirement and workforce controls.
+const cohortMigrationLimit = INITIAL_POPULATION.reduce((sum, group) => sum + group.total, 0) * 0.005;
+
+const calculateCentralMigration = (year: number, population: AgeGroup[]): number => {
+  const published = getEuropopNetMigration(year, 'baseline');
+  const base = published + migrationAdjustment(year, published);
+  const cohortSize = (age: number) => population.slice(age, age + 5)
+    .reduce((sum, group) => sum + group.total, 0);
+  const gap = (cohortSize(60) - cohortSize(15)) / 5;
+  const weight = 0.5 * Math.min(1, (year - BASE_YEAR) / 5);
+  const adjustment = weight * (gap - base);
+  return Math.round(base + Math.max(-cohortMigrationLimit, Math.min(cohortMigrationLimit, adjustment)));
+};
+
+// Project Central once, only as far as requested. All presets share its
+// adjustment, so an edit to fertility or survival cannot change migration.
+// Passing the resolved flow explicitly avoids re-entering the lookup.
+const centralFlows: number[] = [];
+let centralPopulation = INITIAL_POPULATION;
+const getCentralMigration = (year: number): number => {
+  const index = year - BASE_YEAR;
+  while (centralFlows.length <= index) {
+    const i = centralFlows.length;
+    if (i > 0) {
+      centralPopulation = advancePopulation(
+        centralPopulation, BASE_YEAR + i - 1, SCENARIO_PRESETS.medium.params, undefined, centralFlows[i - 1]
+      ).nextPopulation;
+    }
+    centralFlows.push(calculateCentralMigration(BASE_YEAR + i, centralPopulation));
+  }
+  return centralFlows[index];
+};
+
 const getAnnualNetMigration = (
   year: number,
   startYear: number,
   params: SimulationParams
 ): number => {
-  if (params.projectionProfile) {
-    return getEuropopNetMigration(
-      year,
-      params.projectionProfile.migration
-    );
+  const projection = params.projectionProfile?.migration;
+  if (projection) {
+    const published = getEuropopNetMigration(year, projection);
+    if (!params.useIneUpdates || year < BASE_YEAR) return published;
+
+    // A common shift preserves Eurostat's Low and High differences.
+    return getCentralMigration(year) + published - getEuropopNetMigration(year, 'baseline');
   }
 
   const initialNetMigration = params.initialNetMigration ?? params.netMigration;
@@ -419,17 +480,6 @@ const getAnnualNetMigration = (
 
   const progress = (year - startYear) / (convergenceYear - startYear);
   return initialNetMigration + (params.netMigration - initialNetMigration) * progress;
-};
-
-const capNegativeMigrationToAvailablePopulation = (
-  migration: number,
-  survivingPopulation: number
-): number => {
-  if (migration >= 0 || survivingPopulation <= 0) {
-    return migration;
-  }
-
-  return -Math.min(-migration, Math.floor(survivingPopulation));
 };
 
 const getRawWorkforce = (
@@ -505,16 +555,9 @@ const BASE_HEALTHCARE_REFERENCE_RATIO =
       WORKFORCE_CALIBRATION_FACTOR)
   );
 
-const getProductivityGrowthFactor = (year: number): number => {
-  let factor = 1;
-  for (let transitionYear = BASE_YEAR; transitionYear < year; transitionYear++) {
-    factor *= 1 + interpolateKeyframes(
-      economicParams.productivity.annualRealGrowthRateKeyframes,
-      transitionYear
-    );
-  }
-  return factor;
-};
+const BASE_GDP_PER_CAPITA = economicParams.productivity.gdp2025 / BASE_TOTAL_POPULATION;
+const { index2005, index2025 } = economicParams.productivity.portugalRealOutputPerWorker;
+const HISTORICAL_GROWTH = (index2025 / index2005) ** (1 / (2025 - 2005)) - 1;
 
 /**
  * Calculate fiscal and healthcare metrics. The 2026 opening stock is matched
@@ -527,9 +570,8 @@ const calculateEconomicMetrics = (
   retirementAge: number,
   referenceRetirementAge: number,
   year: number,
-  workforceEntryAgeShift: number,
-  employmentRateAdjustment: number,
-  employmentRates = buildEmploymentRates(workforceEntryAgeShift, employmentRateAdjustment, retirementAge)
+  employmentRates: ReturnType<typeof buildEmploymentRates>,
+  productivityGrowthFactor: number
 ): EconomicMetrics => {
   const rawWorkforce = getRawWorkforce(population, employmentRates);
   const actualWorkforce = Math.round(
@@ -543,14 +585,18 @@ const calculateEconomicMetrics = (
 
   workingAgePop = Math.round(workingAgePop);
   const totalPopulation = population.reduce((sum, group) => sum + group.total, 0);
-  const productivityGrowthFactor = getProductivityGrowthFactor(year);
   const workforceRatio =
     actualWorkforce / economicParams.employment.officialEmployed15Plus2025;
-  const gdpProxy =
-    economicParams.productivity.gdp2025 *
-    workforceRatio *
-    productivityGrowthFactor;
+  const noGrowthGdp = economicParams.productivity.gdp2025 * workforceRatio;
+  const gdpProxy = noGrowthGdp * productivityGrowthFactor;
   const gdpRatio = gdpProxy / economicParams.productivity.gdp2025;
+  // Hold age composition fixed while allowing retirement and employment
+  // assumptions to change. Use the same workforce calibration and rounding.
+  const fixedAgeMixWorkers = Math.round(
+    getRawWorkforce(INITIAL_POPULATION, employmentRates) * WORKFORCE_CALIBRATION_FACTOR
+  );
+  const fixedAgeMixGdpPerCapita = BASE_GDP_PER_CAPITA * productivityGrowthFactor *
+    (fixedAgeMixWorkers / economicParams.employment.officialEmployed15Plus2025);
 
   const referencePopulation = getReferencePopulation(year);
   const referenceEmploymentRates = buildEmploymentRates(
@@ -561,17 +607,14 @@ const calculateEconomicMetrics = (
   const referenceWorkforce =
     getRawWorkforce(referencePopulation, referenceEmploymentRates) *
     WORKFORCE_CALIBRATION_FACTOR;
-  const pensionReferenceRatio = (
-    (getPensionExposure(population, retirementAge) / actualWorkforce) /
-    (
-      getPensionExposure(referencePopulation, referenceRetirementAge) /
-      referenceWorkforce
-    )
-  ) / BASE_PENSION_REFERENCE_RATIO;
-  const healthcareReferenceRatio = (
-    (getHealthcareExposure(population) / actualWorkforce) /
-    (getHealthcareExposure(referencePopulation) / referenceWorkforce)
-  ) / BASE_HEALTHCARE_REFERENCE_RATIO;
+  // The scenario workforce cancels between GDP and exposure per worker.
+  // Cancel it before dividing so even a depleted custom cohort stays finite.
+  const referenceGdp = economicParams.productivity.gdp2025 * productivityGrowthFactor *
+    (referenceWorkforce / economicParams.employment.officialEmployed15Plus2025);
+  const pensionReferenceRatio = getPensionExposure(population, retirementAge) /
+    getPensionExposure(referencePopulation, referenceRetirementAge) / BASE_PENSION_REFERENCE_RATIO;
+  const healthcareReferenceRatio = getHealthcareExposure(population) /
+    getHealthcareExposure(referencePopulation) / BASE_HEALTHCARE_REFERENCE_RATIO;
   const economicYear = year === BASE_YEAR ? 2025 : year;
 
   const publicPensionShareOfGdp = interpolateKeyframes(
@@ -579,14 +622,14 @@ const calculateEconomicMetrics = (
     economicYear
   ) / 100;
   const publicPensionSpending =
-    gdpProxy * publicPensionShareOfGdp * pensionReferenceRatio;
+    referenceGdp * publicPensionShareOfGdp * pensionReferenceRatio;
 
   const publicHealthcareShareOfGdp = interpolateKeyframes(
     economicParams.healthcare.publicSpendingShareOfGdpKeyframes,
     economicYear
   ) / 100;
   const publicHealthcareCost =
-    gdpProxy * publicHealthcareShareOfGdp * healthcareReferenceRatio;
+    referenceGdp * publicHealthcareShareOfGdp * healthcareReferenceRatio;
   const totalHealthcareCost =
     publicHealthcareCost / economicParams.healthcare.publicShare;
   const healthcareCostPerWorker = actualWorkforce > 0
@@ -624,6 +667,10 @@ const calculateEconomicMetrics = (
   const laborUtilizationRate = workingAgePop > 0 ? actualWorkforce / workingAgePop : 0;
 
   return {
+    productivityFactor: productivityGrowthFactor,
+    fixedAgeMixGdpPerCapita,
+    realGdpPerCapita: totalPopulation > 0 ? gdpProxy / totalPopulation : 0,
+    noGrowthGdpPerCapita: totalPopulation > 0 ? noGrowthGdp / totalPopulation : 0,
     actualWorkforce,
     laborUtilizationRate,
     totalSSContributions,
@@ -638,6 +685,102 @@ const calculateEconomicMetrics = (
   };
 };
 
+// Age 99 and the existing 100+ group both advance into the open cohort.
+const sourceCount = (population: AgeGroup[], targetAge: number, sex: Sex) =>
+  population[targetAge - 1][sex] + (targetAge === MAX_AGE ? population[MAX_AGE][sex] : 0);
+
+// Preserve the newborn coefficients. Apply the same proportional correction
+// to the remaining 2026 death risks for both sexes and both mortality paths.
+const openingDeathScale = (() => {
+  const [male, female] = getEuropopNewbornCoefficients(BASE_YEAR, 'baseline');
+  const newbornDeaths = ESTIMATED_BIRTHS_2026 -
+    Math.round(ESTIMATED_BIRTHS_2026 * male) - Math.round(ESTIMATED_BIRTHS_2026 * female);
+  let expectedDeaths = 0;
+  for (const sex of ['male', 'female'] as const) {
+    getEuropopSurvivalFactors(BASE_YEAR, 'baseline', sex).forEach((survival, age) => {
+      expectedDeaths += sourceCount(INITIAL_POPULATION, age + 1, sex) * (1 - survival);
+    });
+  }
+  return (ESTIMATED_DEATHS_2026 - newbornDeaths) / expectedDeaths;
+})();
+
+// This same transition is used for the simulation and the independent replay
+// from Eurostat's original population. The app always starts from INE.
+export const advancePopulation = (
+  population: AgeGroup[],
+  year: number,
+  params: SimulationParams,
+  rates = getAnnualFertilityRates(year, params),
+  requestedMigration = Math.round(getAnnualNetMigration(year, BASE_YEAR, params))
+) => {
+  const fertility = params.projectionProfile?.fertility;
+  const calibration = fertility ? getEuropopFertilityExposureCalibration(year, fertility) : 1;
+  const births = Math.round(estimateBirths(population, rates, calibration));
+  const [maleCoefficient, femaleCoefficient] = getAnnualNewbornCoefficients(year, params);
+  const newborns = {
+    male: Math.round(births * maleCoefficient),
+    female: Math.round(births * femaleCoefficient),
+  };
+  const projection = params.projectionProfile?.migration;
+  const migration = allocateMigration(requestedMigration, projection ? {
+    male: getEuropopMigrationAmounts(year, projection, 'male'),
+    female: getEuropopMigrationAmounts(year, projection, 'female'),
+  } : undefined);
+  const survival = {
+    male: getAnnualSurvivalFactors(year, 'male', params),
+    female: getAnnualSurvivalFactors(year, 'female', params),
+  };
+  const adjustDeaths = params.useIneUpdates && params.projectionProfile?.mortality && year === BASE_YEAR;
+  let deaths = births - newborns.male - newborns.female;
+  let netMigration = 0;
+  let cumulativeDeaths = 0;
+  const project = (age: number, sex: Sex) => {
+    let survivors = newborns[sex];
+    if (age > 0) {
+      const source = sourceCount(population, age, sex);
+      const factor = survival[sex][age - 1];
+      if (adjustDeaths) {
+        const previous = Math.round(cumulativeDeaths);
+        cumulativeDeaths += source * (1 - factor) * openingDeathScale;
+        survivors = source - (Math.round(cumulativeDeaths) - previous);
+      } else {
+        survivors = Math.round(source * factor);
+      }
+      deaths += source - survivors;
+    }
+    const flow = Math.max(-survivors, migration[sex][age]);
+    netMigration += flow;
+    return survivors + flow;
+  };
+
+  const nextPopulation = population.map(({ age }) => {
+    const male = project(age, 'male');
+    const female = project(age, 'female');
+    return { age, male, female, total: male + female };
+  });
+  const total = (groups: AgeGroup[]) => groups.reduce((sum, group) => sum + group.total, 0);
+  const survivors = total(population) + births - deaths;
+  const feasible = Math.max(requestedMigration, -survivors);
+  if (netMigration > feasible) {
+    // Some cohorts ran out of people. Spread the unfilled departures over
+    // the remaining population, rounding across both sexes only once.
+    const redistribute = apportion(netMigration - feasible, total(nextPopulation));
+    for (const group of nextPopulation) {
+      for (const sex of ['male', 'female'] as const) {
+        const departures = redistribute(group[sex]);
+        group[sex] -= departures;
+        group.total -= departures;
+        netMigration -= departures;
+      }
+    }
+  }
+  if (netMigration !== feasible || total(nextPopulation) !== survivors + netMigration ||
+      deaths < 0 || nextPopulation.some(group => group.male < 0 || group.female < 0)) {
+    throw new Error(`Invalid population balance for ${year}`);
+  }
+  return { nextPopulation, change: { births, deaths, netMigration } };
+};
+
 /**
  * Run demographic simulation using cohort-component method
  * This is the standard method used by UN, Eurostat, and national statistics offices
@@ -647,8 +790,22 @@ export const runSimulation = (startYear: number, endYear: number, params: Simula
   if (startYear !== BASE_YEAR) {
     throw new Error(`Invalid start year: ${startYear}. This model is calibrated to start in ${BASE_YEAR}.`);
   }
-  if (endYear < startYear) {
-    throw new Error(`Invalid end year: ${endYear}. Must be greater than or equal to ${startYear}.`);
+  if (!Number.isInteger(endYear) || endYear < startYear || endYear > END_YEAR) {
+    throw new Error(`Invalid end year: ${endYear}. Expected a year from ${startYear} to ${END_YEAR}.`);
+  }
+  if (![
+    params.fertilityRate, params.retirementAge, params.netMigration,
+    params.mortalityImprovement.male, params.mortalityImprovement.female,
+    params.workforceEntryAgeShift, params.employmentRateAdjustment,
+    params.initialNetMigration ?? params.netMigration,
+    params.migrationConvergenceYear ?? startYear,
+  ].every(Number.isFinite)) {
+    throw new Error('All simulation inputs must be finite.');
+  }
+  const growth = params.productivityGrowthRate ?? 'historical';
+  if (growth !== 'historical' && growth !== 'ec' &&
+      (!Number.isFinite(growth) || growth < 0 || growth > MAX_PRODUCTIVITY_GROWTH)) {
+    throw new Error('Invalid productivity growth rate. Expected an annual rate from 0% to 3%.');
   }
   if (params.fertilityRate < 0 || params.fertilityRate > 10) {
     throw new Error(`Invalid fertility rate: ${params.fertilityRate}. Must be between 0 and 10.`);
@@ -656,7 +813,7 @@ export const runSimulation = (startYear: number, endYear: number, params: Simula
   if (params.retirementAge < 50 || params.retirementAge > 80) {
     throw new Error(`Invalid retirement age: ${params.retirementAge}. Must be between 50 and 80.`);
   }
-  if (params.netMigration < -500000 || params.netMigration > 500000) {
+  if (Math.abs(params.netMigration) > 500000 || Math.abs(params.initialNetMigration ?? 0) > 500000) {
     throw new Error(`Invalid net migration: ${params.netMigration}. Must be between -500,000 and 500,000.`);
   }
   if (params.mortalityImprovement.male < -0.05 || params.mortalityImprovement.male > 0.05) {
@@ -665,7 +822,7 @@ export const runSimulation = (startYear: number, endYear: number, params: Simula
   if (params.mortalityImprovement.female < -0.05 || params.mortalityImprovement.female > 0.05) {
     throw new Error(`Invalid female mortality improvement: ${params.mortalityImprovement.female}. Must be between -0.05 and 0.05.`);
   }
-  if (params.workforceEntryAgeShift < -10 || params.workforceEntryAgeShift > 10) {
+  if (!Number.isInteger(params.workforceEntryAgeShift) || Math.abs(params.workforceEntryAgeShift) > 10) {
     throw new Error(
       `Invalid workforce entry shift: ${params.workforceEntryAgeShift}. ` +
       'Must be between -10 and 10 years.'
@@ -685,6 +842,7 @@ export const runSimulation = (startYear: number, endYear: number, params: Simula
       params.retirementAgePath.length < 2 ||
       params.retirementAgePath.some(
         (keyframe, index) =>
+          !Number.isInteger(keyframe.year) || !Number.isFinite(keyframe.value) ||
           keyframe.value < 50 ||
           keyframe.value > 80 ||
           (index > 0 && keyframe.year <= params.retirementAgePath![index - 1].year)
@@ -694,17 +852,17 @@ export const runSimulation = (startYear: number, endYear: number, params: Simula
     }
   }
 
-  let currentPop = expandInitialPopulation();
+  let currentPop = generateInitialData();
+  let changeSincePreviousYear: YearData['changeSincePreviousYear'];
   const results: YearData[] = [];
+  let productivityFactor = 1;
+  let minimumRate: number | null = 0;
 
   for (let year = startYear; year <= endYear; year++) {
-    const annualRetirementAge = getAnnualRetirementAge(year, params);
-    const referenceRetirementAge = params.retirementAgePath
-      ? annualRetirementAge
-      : interpolateKeyframes(
-          PORTUGAL_STATUTORY_RETIREMENT_AGE_PATH,
-          year
-        );
+    const annualRetirementAge = params.retirementAgePath
+      ? retirementAgeInYears(params.retirementAgePath, year)
+      : params.retirementAge;
+    const referenceRetirementAge = retirementAgeInYears(PORTUGAL_STATUTORY_RETIREMENT_AGE_PATH, year);
     const employmentRates = buildEmploymentRates(
       params.workforceEntryAgeShift,
       params.employmentRateAdjustment,
@@ -718,7 +876,6 @@ export const runSimulation = (startYear: number, endYear: number, params: Simula
     // 1. Calculate Statistics for current year
     let childPop = 0;
     let workingPop = 0;
-    let retiredPop = 0;
     let standardWorkingAgePop = 0;
     let standardOlderAgePop = 0;
     for (const group of currentPop) {
@@ -733,11 +890,9 @@ export const runSimulation = (startYear: number, endYear: number, params: Simula
       }
       if (group.age >= 15) {
         workingPop += group.total * getWorkingShare(group.age, annualRetirementAge);
-        retiredPop += group.total * getRetiredShare(group.age, annualRetirementAge);
       }
     }
     workingPop = Math.round(workingPop);
-    retiredPop = Math.round(retiredPop);
     const totalPop = currentPop.reduce((sum, group) => sum + group.total, 0);
 
     // Calculate Median Age with interpolation for precision
@@ -757,27 +912,42 @@ export const runSimulation = (startYear: number, endYear: number, params: Simula
       }
     }
 
-    // Calculate economic metrics with workforce-entry and employment-rate adjustments.
+    // 2026 displays the 2025 accounts. Later years include every annual
+    // increment from 2026 through the selected year, including both ends.
+    const productivityGrowthRate = growth === 'ec'
+      ? interpolateKeyframes(economicParams.productivity.annualRealGrowthRateKeyframes, year)
+      : growth === 'historical' ? HISTORICAL_GROWTH : growth;
+    productivityFactor *= 1 + productivityGrowthRate;
     const economic = calculateEconomicMetrics(
       currentPop,
       annualRetirementAge,
       referenceRetirementAge,
       year,
-      params.workforceEntryAgeShift,
-      params.employmentRateAdjustment,
-      employmentRates
+      employmentRates,
+      year === BASE_YEAR ? 1 : productivityFactor
     );
+
+    // Solve output per resident at fixed productivity × (1 + r)^n >=
+    // the Central opening level. Keep the highest requirement so far.
+    if (year > BASE_YEAR && minimumRate !== null) {
+      minimumRate = economic.noGrowthGdpPerCapita > 0
+        ? Math.max(minimumRate, (BASE_GDP_PER_CAPITA / economic.noGrowthGdpPerCapita) ** (1 / (year - 2025)) - 1)
+        : null;
+    }
 
     results.push({
       year,
-      population: collapseOpenAgePopulation(currentPop),
+      population: currentPop,
+      changeSincePreviousYear,
       totalPopulation: totalPop,
       workingAgePop: workingPop,
-      retiredPop: retiredPop,
+      retiredPop: totalPop - childPop - workingPop,
       childPop,
       oldAgeDependencyRatio: standardWorkingAgePop > 0 ? (standardOlderAgePop / standardWorkingAgePop) * 100 : 0,
       medianAge,
+      minimumProductivityGrowthRate: year === BASE_YEAR ? null : minimumRate,
       assumptions: {
+        productivityGrowthRate,
         fertilityRate: annualTotalFertilityRate,
         netMigration: annualNetMigration,
         retirementAge: annualRetirementAge,
@@ -789,146 +959,9 @@ export const runSimulation = (startYear: number, endYear: number, params: Simula
       break;
     }
 
-    // 2. Evolve population for next year using cohort-component method
-    const migrationAmounts = params.projectionProfile
-      ? {
-          maleByTargetAge: [...getEuropopMigrationAmounts(
-            year,
-            params.projectionProfile.migration,
-            'male'
-          )],
-          femaleByTargetAge: [...getEuropopMigrationAmounts(
-            year,
-            params.projectionProfile.migration,
-            'female'
-          )],
-        }
-      : buildTransitionMigrationAmounts(annualNetMigration);
-    const maleSurvivalFactors = getAnnualSurvivalFactors(year, 'male', params);
-    const femaleSurvivalFactors = getAnnualSurvivalFactors(year, 'female', params);
-    const [maleNewbornCoefficient, femaleNewbornCoefficient] =
-      getAnnualNewbornCoefficients(year, params);
-
-    // ASFR is defined against person-years lived between exact ages x and x+1.
-    // With a 1 January stock, exposure at completed age x is approximated by
-    // the mean of the cohorts aged x-1 and x at the start of the year.
-    let totalBirths = 0;
-    for (let age = 1; age <= MAX_AGE; age++) {
-      const fertilityRate = annualFertilityRates[age] || 0;
-      if (fertilityRate > 0) {
-        const femaleExposure =
-          (currentPop[age - 1].female + currentPop[age].female) / 2;
-        totalBirths += femaleExposure * fertilityRate;
-      }
-    }
-    if (params.projectionProfile) {
-      totalBirths *= getEuropopFertilityExposureCalibration(
-        year,
-        params.projectionProfile.fertility
-      );
-    }
-    const births = Math.round(totalBirths);
-    const survivingMaleBirths = Math.round(births * maleNewbornCoefficient);
-    const survivingFemaleBirths = Math.round(births * femaleNewbornCoefficient);
-    const ageZeroMaleMigration = capNegativeMigrationToAvailablePopulation(
-      migrationAmounts.maleByTargetAge[0],
-      survivingMaleBirths
-    );
-    const ageZeroFemaleMigration = capNegativeMigrationToAvailablePopulation(
-      migrationAmounts.femaleByTargetAge[0],
-      survivingFemaleBirths
-    );
-    const ageZeroMale = survivingMaleBirths + ageZeroMaleMigration;
-    const ageZeroFemale = survivingFemaleBirths + ageZeroFemaleMigration;
-    const nextPop: AgeGroup[] = [{
-      age: 0,
-      male: ageZeroMale,
-      female: ageZeroFemale,
-      total: ageZeroMale + ageZeroFemale
-    }];
-
-    let totalDeaths =
-      births - survivingMaleBirths - survivingFemaleBirths;
-    let totalMigrationDistributed =
-      ageZeroMaleMigration + ageZeroFemaleMigration;
-
-    for (let targetAge = 1; targetAge < MAX_AGE; targetAge++) {
-      const source = currentPop[targetAge - 1];
-      const survivingMale = Math.round(
-        source.male * maleSurvivalFactors[targetAge - 1]
-      );
-      const survivingFemale = Math.round(
-        source.female * femaleSurvivalFactors[targetAge - 1]
-      );
-      const migrationMale = capNegativeMigrationToAvailablePopulation(
-        migrationAmounts.maleByTargetAge[targetAge],
-        survivingMale
-      );
-      const migrationFemale = capNegativeMigrationToAvailablePopulation(
-        migrationAmounts.femaleByTargetAge[targetAge],
-        survivingFemale
-      );
-      const male = survivingMale + migrationMale;
-      const female = survivingFemale + migrationFemale;
-
-      nextPop.push({
-        age: targetAge,
-        male,
-        female,
-        total: male + female,
-      });
-
-      totalDeaths += source.male - survivingMale +
-                     source.female - survivingFemale;
-      totalMigrationDistributed += migrationMale + migrationFemale;
-    }
-
-    const openSourceMale =
-      currentPop[MAX_AGE - 1].male + currentPop[MAX_AGE].male;
-    const openSourceFemale =
-      currentPop[MAX_AGE - 1].female + currentPop[MAX_AGE].female;
-    const survivingOpenMale = Math.round(
-      openSourceMale * maleSurvivalFactors[MAX_AGE - 1]
-    );
-    const survivingOpenFemale = Math.round(
-      openSourceFemale * femaleSurvivalFactors[MAX_AGE - 1]
-    );
-    const openMaleMigration = capNegativeMigrationToAvailablePopulation(
-      migrationAmounts.maleByTargetAge[MAX_AGE],
-      survivingOpenMale
-    );
-    const openFemaleMigration = capNegativeMigrationToAvailablePopulation(
-      migrationAmounts.femaleByTargetAge[MAX_AGE],
-      survivingOpenFemale
-    );
-    const openMale = survivingOpenMale + openMaleMigration;
-    const openFemale = survivingOpenFemale + openFemaleMigration;
-    nextPop.push({
-      age: MAX_AGE,
-      male: openMale,
-      female: openFemale,
-      total: openMale + openFemale,
-    });
-    totalDeaths += openSourceMale - survivingOpenMale +
-                   openSourceFemale - survivingOpenFemale;
-    totalMigrationDistributed += openMaleMigration + openFemaleMigration;
-
-    // Population balance validation (development check). All cohort-level
-    // rounding is tracked explicitly, so only a one-person tolerance is needed.
-    const nextPopTotal = nextPop.reduce((sum, g) => sum + g.total, 0);
-    const expectedNextPop = totalPop + births - totalDeaths + totalMigrationDistributed;
-    const balanceError = Math.abs(nextPopTotal - expectedNextPop);
-    if (process.env.NODE_ENV !== 'production' && balanceError > 1) {
-      console.warn(
-        `Population balance warning (year ${year}): ` +
-        `expected ${expectedNextPop.toLocaleString()}, got ${nextPopTotal.toLocaleString()} ` +
-        `(error: ${balanceError.toLocaleString()}). ` +
-        `Births: ${births.toLocaleString()}, Deaths: ${totalDeaths.toLocaleString()}, ` +
-        `Migration: ${totalMigrationDistributed.toLocaleString()}`
-      );
-    }
-
-    currentPop = nextPop;
+    const transition = advancePopulation(currentPop, year, params, annualFertilityRates, annualNetMigration);
+    currentPop = transition.nextPopulation;
+    changeSincePreviousYear = transition.change;
   }
 
   return results;

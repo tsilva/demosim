@@ -1,0 +1,6 @@
+minimumReleaseAge: 1440
+blockExoticSubdeps: true
+ignoreScripts: true
+overrides:
+  "minimatch@>=11.0.6 <11.0.10": "11.0.10"
+  "source-map-js": "1.2.2"

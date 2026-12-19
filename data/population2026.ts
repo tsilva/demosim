@@ -1,16 +1,13 @@
-// INE annual resident population estimates for 31 December 2025.
-// This is the simulator's 1 January 2026 opening stock.
-//
-// INE publishes single ages through 84 and an 85+ group. Ages 85-99 and
-// 100+ below preserve the sex-specific 2025 Eurostat age distribution within
-// each INE 85+ total so the cohort engine can age the open group realistically.
-//
-// INE revision release (June 2026):
-// https://www.ine.pt/ine_novidades/semin/INEWS66/9/
+// Statistics Portugal (INE), indicator 0012905, updated 22 June 2026.
+// Portugal (PT), 31 December 2025, single ages 0-99 and the published
+// "100 e mais anos" group. Sex codes 1 and 2 are male and female.
+// https://dados.gov.pt/pt/datasets/687081ab8c1cd0da86632f8b
+// Source data licensed under CC BY 4.0, transcribed to TypeScript.
+// https://creativecommons.org/licenses/by/4.0/
 
 export const populationData = {
   referenceDate: '2026-01-01',
-  sourceUpdated: '2026-06-25',
+  sourceUpdated: '2026-06-22',
   totalPopulation: 11424031,
   totalMale: 5587729,
   totalFemale: 5836302,
@@ -102,21 +99,21 @@ export const populationData = {
     { age: 82, male: 32599, female: 46139 },
     { age: 83, male: 28447, female: 40487 },
     { age: 84, male: 25236, female: 37730 },
-    { age: 85, male: 25133, female: 39465 },
-    { age: 86, male: 22971, female: 36835 },
-    { age: 87, male: 19310, female: 33270 },
-    { age: 88, male: 18181, female: 30572 },
-    { age: 89, male: 14704, female: 27060 },
-    { age: 90, male: 11194, female: 21949 },
-    { age: 91, male: 8961, female: 18946 },
-    { age: 92, male: 6575, female: 15706 },
-    { age: 93, male: 5593, female: 12454 },
-    { age: 94, male: 4172, female: 9867 },
-    { age: 95, male: 2694, female: 7243 },
-    { age: 96, male: 1868, female: 5459 },
-    { age: 97, male: 1236, female: 3816 },
-    { age: 98, male: 696, female: 2625 },
-    { age: 99, male: 488, female: 1820 },
-    { age: 100, male: 636, female: 2863 },
+    { age: 85, male: 23835, female: 36144 },
+    { age: 86, male: 22488, female: 36093 },
+    { age: 87, male: 20097, female: 32974 },
+    { age: 88, male: 16775, female: 29318 },
+    { age: 89, male: 14818, female: 26578 },
+    { age: 90, male: 11747, female: 23249 },
+    { age: 91, male: 9308, female: 19183 },
+    { age: 92, male: 7275, female: 16124 },
+    { age: 93, male: 5634, female: 13363 },
+    { age: 94, male: 4082, female: 10290 },
+    { age: 95, male: 2923, female: 7955 },
+    { age: 96, male: 2004, female: 5912 },
+    { age: 97, male: 1321, female: 4352 },
+    { age: 98, male: 877, female: 2920 },
+    { age: 99, male: 518, female: 2062 },
+    { age: 100, male: 710, female: 3433 },
   ]
 };

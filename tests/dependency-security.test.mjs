@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { load } from "js-yaml";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -42,23 +43,29 @@ test("Nano ID still generates legitimate identifiers", () => {
 });
 
 test("the lock is registry-only and keeps Nano ID on the patched floor", async () => {
-  const lock = JSON.parse(
-    await readFile(resolve(repositoryRoot, "package-lock.json"), "utf8"),
-  );
-  const nanoid = lock.packages["node_modules/nanoid"];
-  const [major, minor, patch] = nanoid.version.split(".").map(Number);
+  const lock = load(await readFile(resolve(repositoryRoot, "pnpm-lock.yaml"), "utf8"));
+  const registryPackage = /^(@[^/@]+\/)?[^/@]+@\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/;
+  const nanoidVersions = [];
 
-  assert.ok(
-    major > 3 || (major === 3 && (minor > 3 || (minor === 3 && patch >= 18))),
-    `expected Nano ID >=3.3.18, received ${nanoid.version}`,
-  );
+  for (const [name, { resolution }] of Object.entries(lock.packages)) {
+    const { integrity, tarball, ...otherFields } = resolution;
+    assert.match(name, registryPackage);
+    assert.ok(integrity, `${name} is missing an integrity hash`);
+    assert.deepEqual(otherFields, {}, `${name} uses a non-registry resolution`);
+    if (tarball !== undefined) {
+      assert.match(tarball, /^https:\/\/registry\.npmjs\.org\//);
+    }
+    if (name.startsWith("nanoid@")) {
+      nanoidVersions.push(name.slice("nanoid@".length));
+    }
+  }
 
-  for (const [path, entry] of Object.entries(lock.packages)) {
-    if (!entry.resolved) continue;
-    assert.match(
-      entry.resolved,
-      /^https:\/\/registry\.npmjs\.org\//,
-      `${path || "root"} uses a non-registry source: ${entry.resolved}`,
+  assert.ok(nanoidVersions.length, "expected Nano ID in the lockfile");
+  for (const version of nanoidVersions) {
+    const [major, minor, patch] = version.split(/[.+-]/).map(Number);
+    assert.ok(
+      major > 3 || (major === 3 && (minor > 3 || (minor === 3 && patch >= 18))),
+      `expected Nano ID >=3.3.18, received ${version}`,
     );
   }
 });

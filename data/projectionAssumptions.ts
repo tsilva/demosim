@@ -1,4 +1,4 @@
-import snapshot from './europop2025Exact.json';
+import snapshot from './europop2025Exact.json' with { type: 'json' };
 
 export type FertilityProjection = 'baseline' | 'lower';
 export type MortalityProjection = 'baseline' | 'lower';
