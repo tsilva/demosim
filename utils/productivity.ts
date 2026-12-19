@@ -11,19 +11,25 @@ export function breakEvenRate(target?: GrowthTarget) {
   return minimum == null ? null : Math.ceil(minimum * 10000) / 10000;
 }
 
-// Annual euros per resident at the target date. First vary output per worker,
-// then age-specific employment, then the population's age composition.
+// Start with productivity, then apply demographics, employment and retirement.
+// Applying retirement last isolates the slider's effect on the projected population.
 export function productivityImpact(opening: YearData, target: YearData) {
   if (!target.totalPopulation) return null;
   const base = opening.economic.realGdpPerCapita;
-  const { productivityFactor, fixedAgeMixGdpPerCapita, realGdpPerCapita } = target.economic;
+  const { productivityFactor, demographicGdpPerCapita, fixedRetirementGdpPerCapita, realGdpPerCapita } = target.economic;
   const fixedWorkerShare = base * productivityFactor;
   const potentialGain = fixedWorkerShare - base;
   const netGain = realGdpPerCapita - base;
+  const ageMixEffect = demographicGdpPerCapita - fixedWorkerShare;
+  const retirementEffect = realGdpPerCapita - fixedRetirementGdpPerCapita;
   return {
     potentialGain,
-    employmentEffect: fixedAgeMixGdpPerCapita - fixedWorkerShare,
-    ageMixEffect: realGdpPerCapita - fixedAgeMixGdpPerCapita,
+    ageMixEffect,
+    employmentEffect: fixedRetirementGdpPerCapita - demographicGdpPerCapita,
+    retirementEffect,
+    openingRetirementAge: opening.assumptions.retirementAge,
+    targetRetirementAge: target.assumptions.retirementAge,
+    demographicShare: potentialGain > 0 ? -ageMixEffect / potentialGain : null,
     netGain,
     noGrowthGain: target.economic.noGrowthGdpPerCapita - base,
     // Compare the unrounded paths before converting to monthly euros.

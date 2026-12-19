@@ -24,7 +24,7 @@ Turn on **Guides** to see age 15, the median and the selected retirement age. A 
 
 Choose **Custom** to unlock the controls. Each edit changes only that input across all years. For example, changing net migration preserves the annual fertility and mortality paths. Editing the retirement age sets a fixed age. After a change, the reset button in the header restores Central, Historical Portugal, the INE update and the opening year.
 
-The **Living standards** panel shows the monthly gap in real GDP per person between two projections. One uses your productivity setting and the other assumes no growth in output per worker. The percentage beside the gap shows how much of the productivity gain a change in the worker share offsets. The loss attributed to demographics accounts for changes in employment and retirement. If these changes also reduce the worker share, the label describes the combined effect.
+The **Living standards** panel compares your productivity setting with zero growth in output per worker. The monthly gap uses the same population, employment and retirement assumptions for both projections. The percentage beside it isolates demographics by holding retirement and age-specific employment rates at their 2026 levels. The line underneath shows how the selected retirement age affects that loss.
 
 The rows compare each projection with 2026, both as a percentage and in euros per person per month. Green indicates an increase and red a decrease. The simulator divides each annual difference by 12 before rounding, so the gap can differ by €1 from the difference between the two displayed amounts. Figures use constant 2025 euros. Household income can change differently.
 
@@ -34,9 +34,13 @@ The amber triangle marks the **Break-even** slider setting. This is the lowest f
 
 At the 2026 opening the panel previews 2050. Move the timeline to any future year to compare that year with the Central opening level. Select any figure to see the breakdown and compare the two paths over time. The blue line shows your selected productivity path. The pink line holds output per worker at its 2025 level. The same chart also shows the old-age dependency ratio, Social Security balance, spending per worker or the share of GDP.
 
-The comparison first holds the Central 2026 worker share fixed. The resulting increase in real GDP per person is the potential gain. The offset divides the difference between the potential and projected gains by the potential gain. A larger worker share appears as a boost. An offset above 100% means real GDP per person falls. At zero productivity growth there is no gain to offset, so the panel shows 0% productivity growth.
+Open **How it adds up** to see the minimum growth rate and the breakdown of annual GDP per person in 2025 euros. The potential gain is the increase in output per person if the 2026 share of workers stays constant. The simulation changes one assumption at a time.
 
-Open **How it adds up** to see the minimum growth rate and separate the effects of employment and age structure. The breakdown first applies the target year's employment rates by age, including retirement assumptions, to the 2026 age distribution. It then replaces that distribution with the projected one. This order assigns the interaction between changing ages and employment rates to the age mix. Amounts are annual 2025 euros per resident rounded independently.
+1. Apply the projected age mix with the Central 2026 employment rates by age and retirement fixed at 66 years 9 months. Divide the resulting loss by the potential gain to get the demographic percentage.
+2. Apply any changes to workforce entry and employment rates, still holding retirement fixed.
+3. Apply the selected retirement age to the projected population. The difference from step 2 isolates the retirement effect. The net percentage includes all three effects.
+
+For example, the Central 2050 projection with historical productivity growth loses 85.8% of the potential gain to the changing age mix. Retirement at 68 years 1 month recovers 8.9 percentage points, leaving a net loss of 76.9%. An offset above 100% means the loss exceeds the productivity gain. At zero productivity growth there is no gain to divide by, so the panel shows the retirement effect in euros.
 
 Open **Population & economy** below the chart for population changes, employment, the Social Security balance and spending on healthcare and pensions for the selected year.
 

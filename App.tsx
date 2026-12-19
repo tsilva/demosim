@@ -257,7 +257,8 @@ const App: React.FC<AppProps> = ({ initialData, initialImpact, initialGrowth }) 
 
             <div className="retirement">
               <label className="setting-title" htmlFor="retirement">
-                Retirement age <b>{formatRetirementAge(retirementAge)}</b>
+                <span>Retirement age <small>{params.retirementAgePath ? currentYear : 'Fixed'}</small></span>
+                <b>{formatRetirementAge(retirementAge)}</b>
               </label>
               <input id="retirement" className="slider" type="range" min={60} max={75} step={1 / 12}
                 aria-label="Retirement age" aria-valuetext={formatRetirementAge(retirementAge)}

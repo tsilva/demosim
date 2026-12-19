@@ -284,24 +284,52 @@ test('the no-growth comparison matches stagnation under the same demographic ass
   }
 });
 
-test('the productivity breakdown separates employment policy from the change in age mix', () => {
+test('demographics precede retirement in the 2050 comparison', () => {
   const opening = central[0];
   const target = central[2050 - START_YEAR];
   const impact = productivityImpact(opening, target);
   close(impact.potentialGain, opening.economic.realGdpPerCapita * ((105.990 / 92.519) ** (25 / 20) - 1));
+  close(impact.demographicShare, 0.8582036888);
   close(impact.shareOffset, 0.7688840198);
-  close(impact.ageMixEffect, -4228.21, 0.01);
-  close(impact.employmentEffect, 382.32, 0.01);
+  close(impact.ageMixEffect, -4292.66, 0.01);
+  close(impact.employmentEffect, 0);
+  close(impact.retirementEffect, 446.77, 0.01);
   close(impact.netGain, 1156.02, 0.01);
   assert.equal(Math.round(impact.monthlyGap), 367);
-  const fixedRetirement = simulate({ ...defaults, retirementAgePath: undefined });
-  close(productivityImpact(opening, fixedRetirement[2050 - START_YEAR]).employmentEffect, 0);
-  for (const path of [central, fixedRetirement, simulate({ ...defaults, productivityGrowthRate: 'ec' })]) {
-    for (const row of path.slice(1)) {
-      const { potentialGain, employmentEffect, ageMixEffect, netGain, shareOffset } = productivityImpact(opening, row);
-      close(potentialGain + employmentEffect + ageMixEffect, netGain);
+  assert.equal(Math.round(impact.retirementEffect / 12), 37);
+  close(impact.openingRetirementAge, 66 + 9 / 12);
+  close(impact.targetRetirementAge, 68 + 1 / 12);
+});
+
+test('each effect matches a separate simulation holding other inputs fixed', () => {
+  const opening = central[0];
+  const baseline = { retirementAgePath: undefined, retirementAge: opening.assumptions.retirementAge };
+  for (const params of [
+    ...Object.values(SCENARIO_PRESETS).map(preset => preset.params),
+    { ...defaults, retirementAgePath: undefined, retirementAge: 60, employmentRateAdjustment: 0.1 },
+    { ...defaults, retirementAgePath: undefined, retirementAge: 75, productivityGrowthRate: 'ec' },
+    { ...defaults, productivityGrowthRate: 0 },
+  ]) {
+    const path = simulate(params);
+    const fixed = simulate({ ...params, ...baseline });
+    const demographics = simulate({ ...params, ...baseline, workforceEntryAgeShift: 0, employmentRateAdjustment: 0 });
+    for (const [i, row] of path.entries()) {
+      const { potentialGain, employmentEffect, ageMixEffect, retirementEffect, netGain, shareOffset, demographicShare } =
+        productivityImpact(opening, row);
+      const ageOnly = demographics[i].economic.realGdpPerCapita;
+      const atFixedAge = fixed[i].economic.realGdpPerCapita;
+      close(ageMixEffect, ageOnly - opening.economic.realGdpPerCapita - potentialGain);
+      close(employmentEffect, atFixedAge - ageOnly);
+      close(retirementEffect, row.economic.realGdpPerCapita - atFixedAge);
+      close(potentialGain + ageMixEffect + employmentEffect + retirementEffect, netGain);
       close(netGain, row.economic.realGdpPerCapita - opening.economic.realGdpPerCapita);
-      close(potentialGain * (1 - shareOffset), netGain);
+      if (potentialGain > 0) {
+        close(potentialGain * (1 - shareOffset), netGain);
+        close(demographicShare, productivityImpact(opening, demographics[i]).shareOffset);
+      } else {
+        assert.equal(demographicShare, null);
+        assert.equal(shareOffset, null);
+      }
     }
   }
 });

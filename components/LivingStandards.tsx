@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import { MAX_PRODUCTIVITY_GROWTH, START_YEAR, type ProductivityChoice, type YearData } from '../types';
 import { ArrowDown, ChevronDown } from 'lucide-react';
 import { breakEvenRate, productivityImpact, type GrowthTarget } from '../utils/productivity';
+import { formatRetirementAge } from '../utils/ageBands';
 import InfoTooltip from './InfoTooltip';
 
 export const euros = (value: number) => `€${Math.round(value).toLocaleString('en-US')}`;
@@ -23,36 +24,54 @@ const signedEuros = (value: number, decimals = 0) => value.toLocaleString('en-US
   style: 'currency', currency: 'EUR', maximumFractionDigits: decimals, signDisplay: 'exceptZero',
 });
 
+function monthlyEuros(annualChange: number) {
+  const perMonth = annualChange / 12;
+  return signedEuros(perMonth, perMonth !== 0 && Math.abs(perMonth) < 1 ? 2 : 0);
+}
+
 function gdpOutlook(annualChange: number, base: number) {
   const change = gdpChange(annualChange, base);
-  const perMonth = annualChange / 12;
-  const monthly = signedEuros(perMonth, perMonth !== 0 && Math.abs(perMonth) < 1 ? 2 : 0);
+  const monthly = monthlyEuros(annualChange);
   return { ...change, monthly, description: `${change.description} (${monthly} per month)` };
 }
 
 type Impact = NonNullable<ReturnType<typeof productivityImpact>>;
 
-function impactHeadline({ shareOffset: share, ageMixEffect, employmentEffect }: Impact) {
+function formatShare(share: number, detailed = false) {
+  const percent = Math.abs(share) * 100;
+  if (detailed) return `${percent.toFixed(1)}%`;
+  if (percent > 0 && percent < 1) return '<1%';
+  const label = percent.toLocaleString('en-US', { maximumFractionDigits: Math.abs(percent - 100) < 0.5 ? 1 : 0 });
+  return `${label}%`;
+}
+
+function impactHeadline({ demographicShare: share, openingRetirementAge }: Impact) {
   if (share === null) {
     return { figure: '0%', caption: 'productivity growth', summary: 'Productivity growth' };
   }
-  const percent = Math.abs(share) * 100;
-  const label = percent.toLocaleString('en-US', { maximumFractionDigits: Math.abs(percent - 100) < 0.5 ? 1 : 0 });
-  // Attribute the net loss to demographics only when employment changes
-  // offset some of the age-mix loss or leave it unchanged.
-  const demographicLoss = share > 0 && ageMixEffect < 0 && employmentEffect >= 0;
+  const summary = share > 1 ? 'of gains needed to offset demographics'
+    : share < 0 ? 'boost to gains from demographics'
+    : 'of productivity gains lost to demographics';
   return {
-    figure: percent > 0 && percent < 1 ? '<1%' : `${label}%`,
-    caption: share > 1 ? 'of the productivity gain would be needed to cover the loss from fewer workers per resident'
-      : demographicLoss ? 'of productivity gains are lost to demographic change after accounting for employment and retirement'
-      : share < 0 ? 'boost to productivity gains from more workers per resident'
-      : share === 0 ? 'of productivity gains are offset by changes in the worker share'
-      : 'of productivity gains are offset by fewer workers per resident',
-    summary: share < 0 ? 'Boost from more workers per resident'
-      : demographicLoss && share > 1 ? 'of gains needed to offset demographics'
-      : demographicLoss ? 'of productivity gains lost to demographics'
-      : 'of gains offset by the worker share',
+    figure: formatShare(share),
+    summary,
+    caption: `${summary} with employment rates by age unchanged and retirement held at ${formatRetirementAge(openingRetirementAge)}`,
   };
+}
+
+function retirementSummary(impact: Impact) {
+  const { retirementEffect, targetRetirementAge, employmentEffect, shareOffset, demographicShare } = impact;
+  const age = formatRetirementAge(targetRetirementAge);
+  const monthly = monthlyEuros(retirementEffect);
+  if (shareOffset === null || demographicShare === null) return `Retirement at ${age} · ${monthly}/mo per person`;
+  const net = formatShare(shareOffset);
+  if (employmentEffect !== 0 || shareOffset <= 0 || demographicShare <= 0) {
+    return `Retirement at ${age} · ${monthly}/mo · ${net} net ${shareOffset < 0 ? 'boost' : 'loss'}`;
+  }
+  if (retirementEffect === 0 || formatShare(demographicShare) === net) {
+    return `Retirement at ${age} · ${monthly}/mo per person`;
+  }
+  return `Retiring at ${age} ${retirementEffect > 0 ? 'cuts' : 'raises'} the loss to ${net}.`;
 }
 
 interface ShortcutProps {
@@ -74,6 +93,7 @@ function OutcomeRow({ label, change }: { label: string; change: ReturnType<typeo
 
 export function ImpactShortcut({ year, base, impact, onClick }: ShortcutProps) {
   const headline = impact && impactHeadline(impact);
+  const retirement = impact && retirementSummary(impact);
   const netChange = impact && gdpOutlook(impact.netGain, base);
   const noGrowth = impact?.shareOffset == null ? null : gdpOutlook(impact.noGrowthGain, base);
   const gap = impact && (impact.monthlyGap > 0 && impact.monthlyGap < 1
@@ -82,7 +102,7 @@ export function ImpactShortcut({ year, base, impact, onClick }: ShortcutProps) {
   return (
     <button className="impact-shortcut" onClick={onClick} aria-label="Living standards"
       aria-description={netChange && headline
-        ? `${START_YEAR} to ${year}. ${headline.figure} ${headline.caption}. GDP per person in 2025 euros ${netChange.description}.`
+        ? `${START_YEAR} to ${year}. ${headline.figure} ${headline.caption}. ${retirement} GDP per person in 2025 euros ${netChange.description}.`
           + (noGrowth ? ` With no productivity growth, it ${noGrowth.description}.` : '')
           + ` The difference is ${gap} per person per month.`
         : `No residents in ${year}`}>
@@ -91,7 +111,7 @@ export function ImpactShortcut({ year, base, impact, onClick }: ShortcutProps) {
         <small>{START_YEAR} → {year}</small>
         <ArrowDown size={16} aria-hidden="true" />
       </span>
-      {netChange && headline ? (
+      {impact && netChange && headline ? (
         <>
           <span className="impact-figures">
             <span title="Difference in real GDP per person between the two paths, in 2025 euros. Calculated before rounding.">
@@ -102,6 +122,9 @@ export function ImpactShortcut({ year, base, impact, onClick }: ShortcutProps) {
               <strong>{headline.figure}</strong>
               <span className="impact-caption">{headline.summary}</span>
             </span>
+          </span>
+          <span className="retirement-impact" title={`Compared with keeping retirement at ${formatRetirementAge(impact.openingRetirementAge)}. The net result includes any changes to employment rates and workforce entry.`}>
+            {retirement}
           </span>
           <span className="outcomes">
             <OutcomeRow label={noGrowth ? 'With growth' : 'No growth'} change={netChange} />
@@ -125,12 +148,10 @@ export function Comparison({ opening, target, growth }: ComparisonProps) {
   const { realGdpPerCapita, noGrowthGdpPerCapita } = target.economic;
   const impact = productivityImpact(opening, target);
   if (!impact) return <p>No residents remain in this scenario. GDP per person is undefined.</p>;
-  const { potentialGain, employmentEffect, ageMixEffect, netGain, shareOffset } = impact;
+  const { potentialGain, employmentEffect, ageMixEffect, retirementEffect, netGain, shareOffset, demographicShare } = impact;
+  const openingAge = formatRetirementAge(impact.openingRetirementAge);
+  const targetAge = formatRetirementAge(impact.targetRetirementAge);
   const netChange = gdpChange(netGain, base);
-  const { figure, caption } = shareOffset === null ? {
-    ...netChange,
-    caption: 'change in real GDP per person with no productivity growth',
-  } : impactHeadline(impact);
   const gainPercent = 100 * potentialGain / base;
 
   return (
@@ -147,16 +168,26 @@ export function Comparison({ opening, target, growth }: ComparisonProps) {
           )}
           {' '}<span className="link">How it adds up <ChevronDown size={15} /></span>
         </summary>
-        <p><b>{figure}</b> {caption}.</p>
         {potentialGain > 0 && <p>
           Employment goes from <b>{workers(opening)}</b> to <b>{workers(target)}</b> workers per 100 residents.
-          {' '}At the 2026 employment share, productivity growth would add <b>{euros(potentialGain)}</b> to annual GDP per person in {target.year}.
+          {' '}With the 2026 worker share, productivity growth would add <b>{euros(potentialGain)}</b> to annual GDP per person.
         </p>}
         <p>
-          With the 2026 age mix, changes in employment rates and retirement age contribute <b>{signedEuros(employmentEffect)}</b>.
-          {' '}The shift in age mix contributes <b>{signedEuros(ageMixEffect)}</b>
-          {potentialGain > 0 && <> ({(100 * Math.abs(ageMixEffect) / potentialGain).toFixed(1)}% of the productivity gain)</>}.
-          {' '}The net change is <b>{signedEuros(netGain)}</b> per person in 2025 euros.
+          With retirement fixed at <b>{openingAge}</b> and 2026 employment rates by age,
+          demographics alone change annual GDP per person by <b>{signedEuros(ageMixEffect)}</b>.
+          {demographicShare !== null && <> This {demographicShare < 0 ? 'adds' : 'absorbs'} <b>{formatShare(demographicShare, true)}</b> of the potential gain.</>}
+          {employmentEffect !== 0 && <> Changes in workforce entry and employment rates contribute <b>{signedEuros(employmentEffect)}</b>.</>}
+        </p>
+        <p>
+          {retirementEffect === 0 ? <>Retirement at <b>{targetAge}</b> has no additional effect.</> : (
+            <>
+              Moving retirement from <b>{openingAge}</b> to <b>{targetAge}</b> changes GDP per person
+              by <b>{monthlyEuros(retirementEffect)}/mo</b> ({signedEuros(retirementEffect)} a year).
+              {potentialGain > 0 && <> That {retirementEffect > 0 ? 'recovers' : 'costs'} <b>{(100 * Math.abs(retirementEffect) / potentialGain).toFixed(1)} percentage points</b> of the productivity gain.</>}
+            </>
+          )}
+          {shareOffset !== null && <> The combined effect {shareOffset < 0 ? 'adds' : 'absorbs'} <b>{formatShare(shareOffset, true)}</b> of the potential gain.</>}
+          {' '}The net change is <b>{signedEuros(netGain)}</b> per person per year in 2025 euros.
         </p>
         <MinimumGrowth target={target} />
       </details>

@@ -160,13 +160,13 @@ button:active:not(:disabled) { filter: brightness(.94); }
   gap: .5em;
   font-weight: 620;
 }
-.impact-heading small { font-weight: 480; color: var(--ink-secondary); }
+.impact-heading small, .retirement small { font-weight: 480; color: var(--ink-secondary); }
 .impact-heading svg { color: var(--blue); margin-left: auto; }
 .impact-figures {
   display: grid;
   grid-template-columns: 1.05fr 1fr;
   gap: 4px;
-  margin: 1em 0;
+  margin: .85em 0 .45em;
   font-size: max(12px, .84em);
   font-weight: 480;
   color: var(--ink-secondary);
@@ -185,6 +185,14 @@ button:active:not(:disabled) { filter: brightness(.94); }
 .impact-figures > span:first-child strong { color: #125ecb; }
 .impact-caption { display: block; min-height: 2lh; }
 .impact-figures small { font-size: .55em; font-weight: 550; letter-spacing: -.03em; }
+.retirement-impact {
+  display: block;
+  margin-bottom: .65em;
+  font-size: max(12px, .87em);
+  color: #234879;
+  font-weight: 550;
+  text-wrap: balance;
+}
 .outcomes {
   display: grid;
   align-content: center;
@@ -601,15 +609,16 @@ footer { display: flex; flex-wrap: wrap; gap: 12px 30px; justify-content: center
 }
 @media (max-width: 760px) {
   .simulator { max-width: 600px; }
-  .impact-shortcut { padding: .58em 1em; }
-  .impact-figures { margin: .5em 0; }
+  .impact-shortcut { padding: .45em 1em; }
+  .impact-figures { margin: .35em 0; }
+  .retirement-impact { margin-bottom: .35em; }
   .outcomes { gap: .1em; min-height: calc(2lh + .1em); }
   .growth-controls { margin-inline: 1em; padding: .28em 0 .5em; }
-  .stage { min-height: 0; padding: 12px 0; }
+  .stage { min-height: 0; padding: 9px 0; }
   .masthead img { width: 32px; }
   .masthead h1 { font-size: 21px; gap: 8px; }
   .round { width: 34px; }
-  .workspace { display: flex; flex-direction: column; padding: 10px 0 0; gap: 8px; }
+  .workspace { display: flex; flex-direction: column; padding: 7px 0 0; gap: 7px; }
   .inspector { display: contents; font-size: 14px; }
   .population { font-size: 14px; }
   .population strong { font-size: clamp(28px, 8.5vw, 38px); margin-top: 1px; }

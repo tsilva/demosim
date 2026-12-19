@@ -571,12 +571,12 @@ const calculateEconomicMetrics = (
   referenceRetirementAge: number,
   year: number,
   employmentRates: ReturnType<typeof buildEmploymentRates>,
+  fixedRetirementRates: readonly number[],
   productivityGrowthFactor: number
 ): EconomicMetrics => {
-  const rawWorkforce = getRawWorkforce(population, employmentRates);
-  const actualWorkforce = Math.round(
-    rawWorkforce * WORKFORCE_CALIBRATION_FACTOR
-  );
+  const workforceAt = (rates: readonly number[]) =>
+    Math.round(getRawWorkforce(population, rates) * WORKFORCE_CALIBRATION_FACTOR);
+  const actualWorkforce = workforceAt(employmentRates);
   let workingAgePop = 0;
 
   for (const group of population) {
@@ -585,18 +585,18 @@ const calculateEconomicMetrics = (
 
   workingAgePop = Math.round(workingAgePop);
   const totalPopulation = population.reduce((sum, group) => sum + group.total, 0);
-  const workforceRatio =
-    actualWorkforce / economicParams.employment.officialEmployed15Plus2025;
-  const noGrowthGdp = economicParams.productivity.gdp2025 * workforceRatio;
+  const atBaseProductivity = (workers: number) => economicParams.productivity.gdp2025 *
+    (workers / economicParams.employment.officialEmployed15Plus2025);
+  const noGrowthGdp = atBaseProductivity(actualWorkforce);
   const gdpProxy = noGrowthGdp * productivityGrowthFactor;
   const gdpRatio = gdpProxy / economicParams.productivity.gdp2025;
-  // Hold age composition fixed while allowing retirement and employment
-  // assumptions to change. Use the same workforce calibration and rounding.
-  const fixedAgeMixWorkers = Math.round(
-    getRawWorkforce(INITIAL_POPULATION, employmentRates) * WORKFORCE_CALIBRATION_FACTOR
-  );
-  const fixedAgeMixGdpPerCapita = BASE_GDP_PER_CAPITA * productivityGrowthFactor *
-    (fixedAgeMixWorkers / economicParams.employment.officialEmployed15Plus2025);
+  // Keep the projected population and productivity identical in both comparisons.
+  const outputAt = (rates: readonly number[]) => totalPopulation > 0
+    ? atBaseProductivity(workforceAt(rates)) * productivityGrowthFactor / totalPopulation
+    : 0;
+  const demographicGdpPerCapita = outputAt(BASE_EMPLOYMENT_RATES);
+  const fixedRetirementGdpPerCapita = fixedRetirementRates === BASE_EMPLOYMENT_RATES
+    ? demographicGdpPerCapita : outputAt(fixedRetirementRates);
 
   const referencePopulation = getReferencePopulation(year);
   const referenceEmploymentRates = buildEmploymentRates(
@@ -668,7 +668,8 @@ const calculateEconomicMetrics = (
 
   return {
     productivityFactor: productivityGrowthFactor,
-    fixedAgeMixGdpPerCapita,
+    demographicGdpPerCapita,
+    fixedRetirementGdpPerCapita,
     realGdpPerCapita: totalPopulation > 0 ? gdpProxy / totalPopulation : 0,
     noGrowthGdpPerCapita: totalPopulation > 0 ? noGrowthGdp / totalPopulation : 0,
     actualWorkforce,
@@ -857,6 +858,9 @@ export const runSimulation = (startYear: number, endYear: number, params: Simula
   const results: YearData[] = [];
   let productivityFactor = 1;
   let minimumRate: number | null = 0;
+  const fixedRetirementRates = params.workforceEntryAgeShift === 0 && params.employmentRateAdjustment === 0
+    ? BASE_EMPLOYMENT_RATES
+    : buildEmploymentRates(params.workforceEntryAgeShift, params.employmentRateAdjustment);
 
   for (let year = startYear; year <= endYear; year++) {
     const annualRetirementAge = params.retirementAgePath
@@ -924,6 +928,7 @@ export const runSimulation = (startYear: number, endYear: number, params: Simula
       referenceRetirementAge,
       year,
       employmentRates,
+      fixedRetirementRates,
       year === BASE_YEAR ? 1 : productivityFactor
     );
 

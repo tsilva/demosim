@@ -9,7 +9,8 @@ export interface EconomicMetrics {
   realGdpPerCapita: number; // Annual output per resident in 2025 EUR
   noGrowthGdpPerCapita: number; // Same employment, fixed 2025 output per worker
   productivityFactor: number; // Cumulative real output per worker relative to 2025
-  fixedAgeMixGdpPerCapita: number; // Projected employment rates applied to the opening age mix
+  demographicGdpPerCapita: number; // Projected age mix, 2026 age-specific employment and retirement
+  fixedRetirementGdpPerCapita: number; // Selected employment assumptions, retirement held at its 2026 age
   // Employment
   actualWorkforce: number;           // People actually employed
   laborUtilizationRate: number;      // Total workers (incl. post-retirement) / working-age pop
