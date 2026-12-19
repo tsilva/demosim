@@ -4,6 +4,9 @@ import InfoTooltip from './InfoTooltip';
 const money = new Intl.NumberFormat('en-US', {
   style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1,
 });
+const perWorker = new Intl.NumberFormat('en-US', {
+  style: 'currency', currency: 'EUR', maximumFractionDigits: 0,
+});
 
 export default function EconomicMetrics({ metrics }: { metrics: Metrics }) {
   return (
@@ -24,7 +27,7 @@ export default function EconomicMetrics({ metrics }: { metrics: Metrics }) {
         <strong className={metrics.ssBalance < 0 ? 'text-rose-700' : 'text-emerald-700'}>
           {metrics.ssBalance > 0 && '+'}{money.format(metrics.ssBalance)}
         </strong>
-        <p>{money.format(metrics.ssBalancePerWorker)} per worker</p>
+        <p>{perWorker.format(metrics.ssBalancePerWorker)} per worker</p>
       </div>
       <div>
         <h3>
@@ -32,7 +35,7 @@ export default function EconomicMetrics({ metrics }: { metrics: Metrics }) {
           <InfoTooltip content="Opening costs use Eurostat’s provisional 2025 health accounts. Future spending follows the EC Ageing Report baseline, adjusted for age and sex." />
         </h3>
         <strong>{money.format(metrics.publicHealthcareCost)}</strong>
-        <p>{money.format(metrics.totalHealthcareCost)} total healthcare · {money.format(metrics.healthcareCostPerWorker)} per worker</p>
+        <p>{money.format(metrics.totalHealthcareCost)} total healthcare · {perWorker.format(metrics.healthcareCostPerWorker)} per worker</p>
       </div>
       <div>
         <h3>
@@ -40,7 +43,7 @@ export default function EconomicMetrics({ metrics }: { metrics: Metrics }) {
           <InfoTooltip content="Public pensions (Social Security and CGA) plus public healthcare, relative to GDP and employment. Excludes long-term care and other age-related programmes." />
         </h3>
         <strong>{metrics.ageRelatedSpendingShareOfGdp.toFixed(1)}% of GDP</strong>
-        <p>{money.format(metrics.ageRelatedSpendingPerWorker)} per worker</p>
+        <p>{perWorker.format(metrics.ageRelatedSpendingPerWorker)} per worker</p>
       </div>
     </div>
   );

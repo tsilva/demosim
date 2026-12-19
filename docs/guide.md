@@ -22,11 +22,11 @@ Turn on **Guides** to see age 15, the median and the selected retirement age. A 
 
 **Central** starts with the latest INE figures included in the model. In **More settings**, clear **Use INE data and age-adjusted migration** to compare the original EUROPOP2025 assumptions on the same opening population. The choice applies to all three presets.
 
-Choose **Custom** to unlock the controls. Each edit changes only that input across all years. For example, changing net migration preserves the annual fertility and mortality paths. Editing the retirement age sets a fixed age. **Reset to 2026 Baseline** restores Central, Historical Portugal, the INE update and the opening year.
+Choose **Custom** to unlock the controls. Each edit changes only that input across all years. For example, changing net migration preserves the annual fertility and mortality paths. Editing the retirement age sets a fixed age. After a change, the reset button in the header restores Central, Historical Portugal, the INE update and the opening year.
 
-The **Living standards** panel shows how much of the productivity gain a change in the worker share offsets. Beside it, **GDP per person** compares the total inflation-adjusted change since 2026 with your selected productivity growth and with no productivity growth. Green indicates an increase and red a decrease.
+The **Living standards** panel shows the monthly gap in real GDP per person between two projections. One uses your productivity setting and the other assumes no growth in output per worker. The percentage beside the gap shows how much of the productivity gain a change in the worker share offsets. The loss attributed to demographics accounts for changes in employment and retirement. If these changes also reduce the worker share, the label describes the combined effect.
 
-The **real GDP gap per person** in the header compares the two projections for the same year. The euro amount under each percentage compares that projection with 2026. The simulator calculates each monthly figure from unrounded annual GDP per person in constant 2025 euros, then divides by 12 and rounds for display. This means the gap can differ by €1 from the difference between the two displayed amounts. Household income can change differently.
+The rows compare each projection with 2026, both as a percentage and in euros per person per month. Green indicates an increase and red a decrease. The simulator divides each annual difference by 12 before rounding, so the gap can differ by €1 from the difference between the two displayed amounts. Figures use constant 2025 euros. Household income can change differently.
 
 Choose a preset or drag **Productivity growth** to see how the projection changes. The no-growth comparison uses the same population and employment assumptions and appears only once when you select 0% growth. Switching demographic presets keeps your productivity choice. On phones, the sliders icon beside the scenarios opens **More settings**.
 
@@ -34,9 +34,11 @@ The amber triangle marks the **Break-even** slider setting. This is the lowest f
 
 At the 2026 opening the panel previews 2050. Move the timeline to any future year to compare that year with the Central opening level. Select any figure to see the breakdown and compare the two paths over time. The blue line shows your selected productivity path. The pink line holds output per worker at its 2025 level. The same chart also shows the old-age dependency ratio, Social Security balance, spending per worker or the share of GDP.
 
-The comparison first holds the Central 2026 worker share fixed. The resulting increase in real GDP per person is the potential gain. The headline divides the gap between the potential and projected gains by the potential gain. A larger worker share appears as a boost. An offset above 100% means real GDP per person falls. At zero productivity growth there is no gain to offset, so the first figure shows 0% productivity growth.
+The comparison first holds the Central 2026 worker share fixed. The resulting increase in real GDP per person is the potential gain. The offset divides the difference between the potential and projected gains by the potential gain. A larger worker share appears as a boost. An offset above 100% means real GDP per person falls. At zero productivity growth there is no gain to offset, so the panel shows 0% productivity growth.
 
-Open **How it adds up** to separate the effects of employment and age structure. The breakdown first applies the target year's employment rates by age, including retirement assumptions, to the 2026 age distribution. It then replaces that distribution with the projected one. This order assigns the interaction between changing ages and employment rates to the age mix. Amounts are annual 2025 euros per resident rounded independently.
+Open **How it adds up** to see the minimum growth rate and separate the effects of employment and age structure. The breakdown first applies the target year's employment rates by age, including retirement assumptions, to the 2026 age distribution. It then replaces that distribution with the projected one. This order assigns the interaction between changing ages and employment rates to the age mix. Amounts are annual 2025 euros per resident rounded independently.
+
+Open **Population & economy** below the chart for population changes, employment, the Social Security balance and spending on healthcare and pensions for the selected year.
 
 | Productivity preset | Annual real growth in output per worker |
 | --- | --- |

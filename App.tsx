@@ -240,7 +240,7 @@ const App: React.FC<AppProps> = ({ initialData, initialImpact, initialGrowth }) 
               <h2>Scenario</h2>
               <button className="more" title="More settings" onClick={toggleSettings} aria-label="More settings"
                 aria-expanded={showAdvancedControls} aria-controls="advanced-controls">
-                <span>Settings</span>
+                <span>More settings</span>
                 <ChevronRight className={showAdvancedControls ? 'rotate-90' : ''} />
                 <SlidersHorizontal />
               </button>

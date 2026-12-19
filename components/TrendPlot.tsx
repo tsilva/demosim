@@ -35,17 +35,21 @@ export default function TrendPlot({
       data={data}
       margin={{ top: 10, right: 10, left: 0, bottom: 0 }}
     >
-      <CartesianGrid strokeDasharray="3 3" stroke="#cbd5e1" vertical={false} />
+      <CartesianGrid stroke="#e5ebf2" vertical={false} />
       <XAxis
         dataKey="year"
+        axisLine={false}
+        tickLine={false}
         tick={{ fill: '#64748b', fontSize: 12 }}
         ticks={ticks.map(d => d.year)}
         interval="preserveStartEnd"
       />
       <YAxis tick={{ fill: '#64748b', fontSize: 12 }} domain={['auto', 'auto']}
+        axisLine={false} tickLine={false} width={width < 400 ? 48 : 60}
         tickFormatter={benchmark ? value => `€${value / 1000}k` : undefined} />
       <Tooltip
-        contentStyle={{ backgroundColor: '#ffffff', borderColor: '#cbd5e1', color: '#0f172a' }}
+        position={width < 400 ? { x: 8 } : undefined}
+        contentStyle={{ backgroundColor: '#ffffff', borderColor: '#e5ebf2', borderRadius: 10, fontSize: 13, color: '#0f172a' }}
         labelStyle={{ color: '#475569' }}
         formatter={formatter}
       />
