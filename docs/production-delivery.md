@@ -31,3 +31,15 @@ with the previous successful automatic run. Changes confined to Markdown under
 The check considers both names of a renamed file. Mixed changes, missing history,
 divergent commits and comparisons of 300 or more files follow normal delivery.
 Manual and secret-change dispatches still require successful CI and bypass this filter.
+
+## Cloudflare delivery
+
+The public page allowlist is `/`. Use a 24-hour Cloudflare
+lifetime with browser revalidation only after enabling the shared cache contract.
+Keep query strings, cookies, authorization headers and framework requests outside the shared page cache. Verify the simulator and versioned icon and background on the public hostname.
+
+Keep local and initial builds on the origin. Only the registered publisher sets
+`NEXT_R2=true` to serve immutable Next bundles from `https://assets-demosim.tsilva.eu`.
+Verify the staged release and every published object before promotion. After
+promotion or rollback, purge only the application hostname and check the new
+release marker, cache hits, asset URLs and private request bypasses.
