@@ -6,6 +6,13 @@
   <!-- repo-tagline:end -->
 </p>
 
+<p align="center">
+  <a href="https://github.com/tsilva/demosim/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/tsilva/demosim/ci.yml?branch=main&amp;label=CI" alt="CI workflow status on main" /></a>
+  <a href="https://github.com/tsilva/demosim/actions/workflows/production-delivery.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/tsilva/demosim/production-delivery.yml?branch=main&amp;label=Deploy" alt="Production delivery workflow status on main" /></a>
+  <a href="https://github.com/tsilva/demosim/blob/main/docs/guide.md"><img src="https://img.shields.io/badge/Node.js-24-blue" alt="Node.js 24" /></a>
+  <a href="https://github.com/tsilva/demosim/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue" alt="MIT license" /></a>
+</p>
+
 Explore how fertility, migration and retirement age affect Portugal’s population and workforce through 2100. The default **Central** scenario starts with INE’s revised population of 11,424,031 on 1 January 2026. It combines recent Portuguese data with EUROPOP2025 assumptions and uses the projected age distribution to estimate net migration.
 
 ## Compare scenarios
